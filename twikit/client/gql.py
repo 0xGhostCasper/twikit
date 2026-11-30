@@ -148,6 +148,9 @@ class Endpoint:
     MEMBERS_SLICE_TIMELINE_QUERY = url('KDAssJ5lafCy-asH4wm1dw/membersSliceTimeline_Query')
     MODERATORS_SLICE_TIMELINE_QUERY = url('9KI_r8e-tgp3--N5SZYVjg/moderatorsSliceTimeline_Query')
     COMMUNITY_TWEET_SEARCH_MODULE_QUERY = url('5341rmzzvdjqfmPKfoHUBw/CommunityTweetSearchModuleQuery')
+    # The Top and Latest tabs of x.com/i/communities/suggested?q=...: posts across every community.
+    GLOBAL_COMMUNITIES_POST_SEARCH = url('Tm8OZBTJ5F_dQNdP1KEoug/GlobalCommunitiesPostSearchTimeline')
+    GLOBAL_COMMUNITIES_LATEST_POST_SEARCH = url('60lEf-uOZXGMD_KQoO1WSw/GlobalCommunitiesLatestPostSearchTimeline')
     TWEET_RESULTS_BY_REST_IDS = url('M441-7OPnT7o_TzVwteU3Q/TweetResultsByRestIds')
     AUDIO_SPACE_BY_ID = url('eYb6TE8U-6O89gA4l8voEA/AudioSpaceById')
     AUDIO_SPACE_SEARCH = url('NTq79TuSz6fHj8lQaferJw/AudioSpaceSearch')
@@ -789,6 +792,21 @@ class GQLClient:
         if cursor is not None:
             variables['cursor'] = cursor
         return await self.gql_get(Endpoint.COMMUNITY_TWEET_SEARCH_MODULE_QUERY, variables, COMMUNITY_TWEETS_FEATURES)
+
+    async def global_communities_post_search(self, query, product, count, cursor):
+        # The web client's own variables, in its order. 'Latest' is a separate
+        # operation, not a variable of one.
+        variables = {
+            'rawQuery': query,
+            'count': count
+        }
+        if cursor is not None:
+            variables['cursor'] = cursor
+        endpoint = (
+            Endpoint.GLOBAL_COMMUNITIES_LATEST_POST_SEARCH if product == 'Latest'
+            else Endpoint.GLOBAL_COMMUNITIES_POST_SEARCH
+        )
+        return await self.gql_get(endpoint, variables, TIMELINE_FEATURES)
 
     async def tweet_results_by_rest_ids(self, tweet_ids):
         variables = {

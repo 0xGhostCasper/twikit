@@ -5352,6 +5352,89 @@ class Client:
             previous_cursor,
         )
 
+    async def search_communities_tweet(
+        self,
+        query: str,
+        product: Literal['Top', 'Latest'] = 'Top',
+        count: int = 20,
+        cursor: str | None = None
+    ) -> Result[Tweet]:
+        """Searches tweets posted in communities, across every community.
+
+        This is the Top and the Latest tab of X's community search page
+        (``x.com/i/communities/suggested?q=...``). Its first tab, a search
+        of communities by name, is :meth:`search_community`.
+
+        What both return depends on the account's content settings, not on
+        the request: with X's defaults ("Display media that may contain
+        sensitive content" off) posts X marks sensitive are left out.
+
+        Parameters
+        ----------
+        query : :class:`str`
+            The search query.
+        product : {'Top', 'Latest'}, default='Top'
+            The tab to read.
+        count : :class:`int`, default=20
+            The number of tweets to ask for.
+        cursor : :class:`str`, default=None
+            The cursor of the page to retrieve.
+
+        Returns
+        -------
+        Result[:class:`Tweet`]
+            The tweets found. :attr:`Tweet.community_id` and
+            :attr:`Tweet.community_name` name the community of each.
+
+        Examples
+        --------
+        >>> tweets = await client.search_communities_tweet('python', 'Latest')
+        >>> for tweet in tweets:
+        ...     print(tweet.community_id, tweet.community_name, tweet.text)
+
+        >>> more_tweets = await tweets.next()  # Retrieve more tweets
+        """
+        product = product.capitalize()
+        response, _ = await self.gql.global_communities_post_search(
+            query, product, count, cursor
+        )
+
+        entries_ = find_dict(response, 'entries', find_one=True)
+        items = entries_[0] if entries_ else []
+        next_cursor, previous_cursor = extract_cursors(items)
+
+        tweets = []
+        for item in items:
+            if not item.get('entryId', '').startswith('tweet'):
+                continue
+
+            tweet = tweet_from_data(self, item)
+            if tweet is None:
+                continue
+            # The entry says which community the post is from: its name, and a
+            # link that ends in its id. The post itself carries only the id, and
+            # not always (seen 2026-11-30: one post in sixteen had none).
+            context = (item.get('content', {}).get('itemContent') or {}).get('socialContext') or {}
+            if context.get('contextType') == 'Community':
+                tweet.community_name = context.get('text')
+                link = (context.get('landingUrl') or {}).get('url') or ''
+                tail = link.rstrip('/').rsplit('/', 1)[-1]
+                if '/communities/' in link and tail.isdigit():
+                    tweet._entry_community_id = tail
+            tweets.append(tweet)
+
+        return Result(
+            tweets,
+            partial(
+                self.search_communities_tweet, query, product, count, next_cursor
+            ) if next_cursor else None,
+            next_cursor,
+            partial(
+                self.search_communities_tweet, query, product, count, previous_cursor
+            ) if previous_cursor else None,
+            previous_cursor,
+        )
+
     async def _stream(self, topics: set[str]) -> AsyncGenerator[tuple[str, Payload]]:
         url = f"https://api.{DOMAIN}/live_pipeline/events"
         params = {"topics": ",".join(topics)}
