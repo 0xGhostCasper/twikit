@@ -43,6 +43,11 @@ class Tweet:
     reply_to: list[Tweet] | None = None
     related_tweets: list[Tweet] | None = None
     thread: list[Tweet] | None = None
+    # The community the tweet was posted in, as the timeline entry names it (a
+    # search of posts across communities does): its name, and its id for a post
+    # whose own data does not carry one.
+    community_name: str | None = None
+    _entry_community_id: str | None = field(default=None, repr=False, compare=False)
 
     @classmethod
     def from_data(cls, client: Client, data: dict, user: User = None) -> Tweet:
@@ -178,6 +183,12 @@ class Tweet:
     @property
     def has_community_notes(self) -> bool:
         return self._data.get('has_birdwatch_notes')
+
+    @property
+    def community_id(self) -> str | None:
+        """The ID of the community the tweet was posted in, if any."""
+        community = (self._data.get('community_results') or {}).get('result') or {}
+        return community.get('id_str') or community.get('rest_id') or self._entry_community_id
 
     @property
     def quote(self) -> Tweet | None:
