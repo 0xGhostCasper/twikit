@@ -5,6 +5,7 @@ from dataclasses import dataclass, field
 from datetime import datetime
 from typing import TYPE_CHECKING
 
+from . import drift
 from .geo import Place
 from .media import MEDIA_TYPE, _media_from_data
 from .user import User
@@ -389,16 +390,26 @@ def tweet_from_data(client: Client, data: dict) -> Tweet:
         return None
     tweet_data = tweet_data_[0]
 
-    if tweet_data.get('__typename') == 'TweetTombstone':
+    typename = tweet_data.get('__typename')
+    if typename == 'TweetTombstone':
         return None
     if 'tweet' in tweet_data:
         tweet_data = tweet_data['tweet']
+    # A tweet X says is a tweet but that lacks a part twikit reads is drift, not
+    # X's answer (TweetUnavailable, a tombstone): report it before dropping it.
+    is_tweet = typename in ('Tweet', 'TweetWithVisibilityResults')
     if 'core' not in tweet_data:
+        if is_tweet:
+            drift.report('tweet_from_data', 'missing_core', 'tweet.core')
         return None
     user_results = tweet_data['core'].get('user_results')
     if not user_results or 'result' not in user_results:
+        if is_tweet:
+            drift.report('tweet_from_data', 'missing_author', 'tweet.core.user_results.result')
         return None
     if 'legacy' not in tweet_data:
+        if is_tweet:
+            drift.report('tweet_from_data', 'missing_legacy', 'tweet.legacy')
         return None
 
     user_data = tweet_data['core']['user_results']['result']

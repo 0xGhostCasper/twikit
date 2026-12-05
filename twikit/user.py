@@ -130,6 +130,8 @@ class User:
         Indicates if the user is verified with a blue checkmark.
     verified : :class:`bool`
         Indicates if the user is verified.
+    verified_type : :class:`str` | None
+        The kind of verification X shows ('Government', 'Business'), if any.
     possibly_sensitive : :class:`bool`
         Indicates if the user's content may be sensitive.
     can_dm : :class:`bool`
@@ -218,22 +220,23 @@ class User:
     pinned_tweet_ids: list[str] = field(default_factory=list)
     is_blue_verified: bool = False
     verified: bool = False
-    possibly_sensitive: bool = False
-    can_dm: bool = False
-    can_media_tag: bool = False
-    want_retweets: bool = False
-    default_profile: bool = False
-    default_profile_image: bool = False
-    has_custom_timelines: bool = False
+    verified_type: str | None = None
+    possibly_sensitive: bool | None = False
+    can_dm: bool | None = False
+    can_media_tag: bool | None = False
+    want_retweets: bool | None = False
+    default_profile: bool | None = False
+    default_profile_image: bool | None = False
+    has_custom_timelines: bool | None = False
     followers_count: int = 0
-    fast_followers_count: int = 0
+    fast_followers_count: int | None = 0
     normal_followers_count: int = 0
     following_count: int = 0
-    favourites_count: int = 0
-    listed_count: int = 0
-    media_count: int = 0
+    favourites_count: int | None = 0
+    listed_count: int | None = 0
+    media_count: int | None = 0
     statuses_count: int = 0
-    is_translator: bool = False
+    is_translator: bool | None = False
     translator_type: str = ''
     withheld_in_countries: list[str] = field(default_factory=list)
     protected: bool = False
@@ -246,14 +249,14 @@ class User:
     super_follow_eligible: bool = False
     super_following: bool = False
     super_followed_by: bool = False
-    follow_request_sent: bool = False
-    notifications: bool = False
+    follow_request_sent: bool | None = False
+    notifications: bool | None = False
     profile_interstitial_type: str = ''
-    following: bool = False
-    followed_by: bool = False
-    blocking: bool = False
-    blocked_by: bool = False
-    muting: bool = False
+    following: bool | None = False
+    followed_by: bool | None = False
+    blocking: bool | None = False
+    blocked_by: bool | None = False
+    muting: bool | None = False
 
     @classmethod
     def from_data(cls, client: Client, data: dict) -> User:
@@ -294,6 +297,14 @@ class User:
                 return legacy[key]
             return default if new_value is None else new_value
 
+        # A field X sends in neither shape is unknown, not zero or false: these
+        # are None then (listed_count, default_profile, ... are legacy-only, and a
+        # user object without ``legacy`` has no value for them). Counts and flags
+        # X always sends in one shape or the other keep their 0/False default.
+        def relation(key: str):
+            """The viewer's relationship flag; None when X sent no relationship block."""
+            return relationship.get(key, False) if relationship else None
+
         bio_entities = (
             legacy.get('entities') if 'description' in legacy
             else profile_bio.get('entities')
@@ -318,22 +329,23 @@ class User:
             pinned_tweet_ids=pick('pinned_tweet_ids_str', pinned.get('tweet_ids_str'), []),
             is_blue_verified=data.get('is_blue_verified', False),
             verified=pick('verified', verification.get('verified'), False),
-            possibly_sensitive=pick('possibly_sensitive', data.get('possibly_sensitive'), False),
-            can_dm=pick('can_dm', dm_perms.get('can_dm'), False),
-            can_media_tag=pick('can_media_tag', media_perms.get('can_media_tag'), False),
-            want_retweets=legacy.get('want_retweets', False),
-            default_profile=legacy.get('default_profile', False),
-            default_profile_image=legacy.get('default_profile_image', False),
-            has_custom_timelines=legacy.get('has_custom_timelines', False),
+            verified_type=pick('verified_type', verification.get('verified_type'), None),
+            possibly_sensitive=pick('possibly_sensitive', data.get('possibly_sensitive'), None),
+            can_dm=pick('can_dm', dm_perms.get('can_dm'), None),
+            can_media_tag=pick('can_media_tag', media_perms.get('can_media_tag'), None),
+            want_retweets=legacy.get('want_retweets'),
+            default_profile=legacy.get('default_profile'),
+            default_profile_image=legacy.get('default_profile_image'),
+            has_custom_timelines=legacy.get('has_custom_timelines'),
             followers_count=pick('followers_count', relationship_counts.get('followers'), 0),
-            fast_followers_count=legacy.get('fast_followers_count', 0),
+            fast_followers_count=legacy.get('fast_followers_count'),
             normal_followers_count=pick('normal_followers_count', relationship_counts.get('followers'), 0),
             following_count=pick('friends_count', relationship_counts.get('following'), 0),
-            favourites_count=pick('favourites_count', action_counts.get('favorites_count'), 0),
-            listed_count=legacy.get('listed_count', 0),
-            media_count=pick('media_count', tweet_counts.get('media_tweets'), 0),
+            favourites_count=pick('favourites_count', action_counts.get('favorites_count'), None),
+            listed_count=legacy.get('listed_count'),
+            media_count=pick('media_count', tweet_counts.get('media_tweets'), None),
             statuses_count=pick('statuses_count', tweet_counts.get('tweets'), 0),
-            is_translator=legacy.get('is_translator', False),
+            is_translator=legacy.get('is_translator'),
             translator_type=pick('translator_type', translation.get('translator_type'), ''),
             withheld_in_countries=legacy.get('withheld_in_countries', []),
             protected=pick('protected', privacy.get('protected'), False),
@@ -346,16 +358,16 @@ class User:
             super_follow_eligible=data.get('super_follow_eligible', False),
             super_following=data.get('super_following', False),
             super_followed_by=data.get('super_followed_by', False),
-            follow_request_sent=pick('follow_request_sent', data.get('follow_request_sent'), False),
-            notifications=pick('notifications', notifications.get('notifications_enabled'), False),
+            follow_request_sent=pick('follow_request_sent', data.get('follow_request_sent'), None),
+            notifications=pick('notifications', notifications.get('notifications_enabled'), None),
             profile_interstitial_type=pick(
                 'profile_interstitial_type', metadata.get('profile_interstitial_type'), ''
             ),
-            following=relationship.get('following', False),
-            followed_by=relationship.get('followed_by', False),
-            blocking=relationship.get('blocking', False),
-            blocked_by=relationship.get('blocked_by', False),
-            muting=relationship.get('muting', False),
+            following=relation('following'),
+            followed_by=relation('followed_by'),
+            blocking=relation('blocking'),
+            blocked_by=relation('blocked_by'),
+            muting=relation('muting'),
         )
 
     @property

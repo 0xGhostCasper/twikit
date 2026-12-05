@@ -42,10 +42,26 @@ def _raise_if_not_app_shell(response, first: bool) -> None:
 
     status = getattr(response, "status_code", 200)
     if status in (301, 302, 303, 307, 308, 403, 404):
+        # A redirect to /account/access is X's challenge page (326 lock, Arkose /
+        # Turnstile): name it, so the caller can retire the account instead of
+        # treating it like an exit problem. No other redirect target is quoted.
+        where = " to /account/access" if _redirects_to_account_access(response) else ""
         raise AccountStateError(
-            f"home not a logged-in app shell (status {status}: "
+            f"home not a logged-in app shell (status {status}{where}: "
             "suspended/locked/logged-out account)"
         )
+
+
+def _redirects_to_account_access(response) -> bool:
+    """Whether a redirect response points at x.com/account/access."""
+    if getattr(response, "status_code", 200) not in _REDIRECT_STATUSES:
+        return False
+    headers = getattr(response, "headers", None) or {}
+    location = headers.get("location") or headers.get("Location")
+    if not location:
+        return False
+    parsed = urlparse(urljoin("https://x.com/", location))
+    return parsed.netloc in ("x.com", "www.x.com") and parsed.path.startswith("/account/access")
 
 
 async def handle_x_migration(session, headers):
