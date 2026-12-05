@@ -22,6 +22,7 @@ from ..audiospace import AudioSpace
 from ..bookmark import BookmarkFolder
 from ..broadcast import Broadcast
 from ..community import Community, CommunityMember
+from .. import drift
 from ..constants import TOKEN, DOMAIN
 from ..errors import (
     AccountLocked,
@@ -810,18 +811,19 @@ class Client:
             else:
                 items = []
             if product == "Media":
-                if "items" in items[0]["content"]:
-                    items = items[0]["content"]["items"]
-                else:
-                    items = []
+                # An empty Media page has no grid entry at all: that is the
+                # query's answer, not a parse failure.
+                content = items[0].get("content", {}) if items else {}
+                items = content.get("items", []) if isinstance(content, dict) else []
 
         next_cursor, previous_cursor = extract_cursors(items)
 
         # Fallback: try extracting from instructions if not found in items
         if next_cursor is None:
             if product == "Media":
-                entries = find_dict(instructions, "entries", find_one=True)[0]
-                next_cursor, previous_cursor = extract_cursors(entries)
+                entries_ = find_dict(instructions, "entries", find_one=True)
+                if entries_:
+                    next_cursor, previous_cursor = extract_cursors(entries_[0])
             else:
                 next_cursor, previous_cursor = extract_cursors(instructions)
 
@@ -832,7 +834,8 @@ class Client:
 
             try:
                 tweet = tweet_from_data(self, item)
-            except KeyError:
+            except KeyError as exc:
+                drift.report("search_tweet", "key_error", drift.key_path(exc))
                 tweet = None
 
             if tweet is not None:
